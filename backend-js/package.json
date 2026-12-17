@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "audit:verify": "node scripts/verify-audit-chain.js",
-    "data:encrypt": "node scripts/migrate-sensitive-data.js"
+    "audit:checkpoint": "node scripts/create-audit-checkpoint.js",
+    "data:encrypt": "node scripts/migrate-sensitive-data.js",
+    "start": "node index.js"
   },
   "keywords": [],
   "author": "",

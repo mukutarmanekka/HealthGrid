@@ -6,7 +6,7 @@ const { migrateSensitiveData } = require('../scripts/migrate-sensitive-data');
 
 const testKey = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
-test('sensitive-data migration is dry-run by default, applies atomically, and is idempotent', async t => {
+test('sensitive-data migration is dry-run by default, requires backup confirmation, applies atomically, and is idempotent', async t => {
   process.env.ENCRYPTION_KEY = testKey;
   const sequelize = new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false });
   t.after(() => sequelize.close());
@@ -21,15 +21,34 @@ test('sensitive-data migration is dry-run by default, applies atomically, and is
   assert.equal(preview.patients.fields_encrypted, 2);
   let [patient] = await sequelize.query('SELECT dob FROM patients', { type: QueryTypes.SELECT });
   assert.equal(patient.dob, '2000-01-02');
+  await assert.rejects(() => migrateSensitiveData(sequelize, { apply: true }), /backup confirmation/);
 
-  const applied = await migrateSensitiveData(sequelize, { apply: true });
+  const applied = await migrateSensitiveData(sequelize, { apply: true, backupConfirmed: true });
   assert.equal(applied.patients.fields_encrypted, 2);
   [patient] = await sequelize.query('SELECT dob, blood_group FROM patients', { type: QueryTypes.SELECT });
   assert.equal(encryptionService.decrypt(patient.dob), '2000-01-02');
   assert.equal(encryptionService.decrypt(patient.blood_group), 'O+');
 
-  const repeated = await migrateSensitiveData(sequelize, { apply: true });
+  const repeated = await migrateSensitiveData(sequelize, { apply: true, backupConfirmed: true });
   assert.equal(repeated.patients.fields_encrypted, 0);
   assert.equal(repeated.clinical_entries.fields_encrypted, 0);
   assert.equal(repeated.timeline_entries.fields_encrypted, 0);
+});
+
+test('PostgreSQL migration converts legacy DATE DOB to TEXT before encrypting values', async () => {
+  process.env.ENCRYPTION_KEY = testKey;
+  const statements = [];
+  const sequelize = {
+    getDialect: () => 'postgres',
+    query: async (sql, options) => {
+      statements.push(sql);
+      if (options?.type === QueryTypes.SELECT) return [];
+      return [];
+    },
+    transaction: async callback => callback({})
+  };
+
+  await migrateSensitiveData(sequelize, { apply: true, backupConfirmed: true });
+  assert.match(statements[0], /ALTER TABLE "patients" ALTER COLUMN "dob" TYPE TEXT/);
+  assert.match(statements[1], /SELECT "id", "dob", "blood_group" FROM "patients"/);
 });
