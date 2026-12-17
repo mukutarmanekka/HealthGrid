@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "audit:verify": "node scripts/verify-audit-chain.js"
+    "audit:verify": "node scripts/verify-audit-chain.js",
+    "data:encrypt": "node scripts/migrate-sensitive-data.js"
   },
   "keywords": [],
   "author": "",
