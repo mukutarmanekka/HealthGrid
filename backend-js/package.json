@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/consent.test.js test/records.test.js test/security.test.js"
+    "test": "node --test test/*.test.js",
+    "audit:verify": "node scripts/verify-audit-chain.js"
   },
   "keywords": [],
   "author": "",

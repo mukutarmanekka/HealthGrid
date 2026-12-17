@@ -9,6 +9,7 @@ const { validate } = require('../middleware/validate');
 const { QRToken } = require('../models');
 
 const { requireAuth } = require('./authMiddleware');
+const { appendAccessAuditEvent } = require('../services/accessAuditService');
 
 const crypto = require('crypto');
 
@@ -66,6 +67,8 @@ router.post('/generate', requireAuth, [
 
 
 
+        await appendAccessAuditEvent({ event_type: 'QR_TOKEN_CREATED', actor_id: req.userId, actor_type: req.userType, patient_id: req.userId, resource_type: 'qr_token', resource_id: qrToken.id, outcome: 'success' });
+
         res.json({
 
             raw_token: rawToken,
@@ -114,6 +117,7 @@ router.post('/revoke/:id', requireAuth, [
         qrToken.revoked_at = new Date();
 
         await qrToken.save();
+        await appendAccessAuditEvent({ event_type: 'QR_TOKEN_REVOKED', actor_id: req.userId, actor_type: req.userType, patient_id: req.userId, resource_type: 'qr_token', resource_id: qrToken.id, outcome: 'success' });
 
         res.json({ status: 'revoked' });
 

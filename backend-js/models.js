@@ -76,6 +76,21 @@ const ConsentLog = sequelize.define('ConsentLog', {
   records_accessed: { type: DataTypes.JSON, allowNull: true },
 }, { timestamps: false, tableName: 'consent_logs' });
 
+const AccessAuditLog = sequelize.define('AccessAuditLog', {
+  id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+  event_type: { type: DataTypes.STRING(64), allowNull: false },
+  actor_id: { type: DataTypes.UUID, allowNull: false },
+  actor_type: { type: DataTypes.STRING(16), allowNull: false },
+  patient_id: { type: DataTypes.UUID, allowNull: true },
+  resource_type: { type: DataTypes.STRING(32), allowNull: true },
+  resource_id: { type: DataTypes.UUID, allowNull: true },
+  outcome: { type: DataTypes.STRING(16), allowNull: false },
+  occurred_at: { type: DataTypes.STRING(40), allowNull: false },
+  previous_hash: { type: DataTypes.STRING(64), allowNull: false },
+  event_hash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+  created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW }
+}, { timestamps: false, tableName: 'access_audit_logs', indexes: [{ fields: ['patient_id', 'created_at'] }] });
+
 // Define associations
 Doctor.hasMany(Patient, { foreignKey: 'doctor_id' });
 Patient.belongsTo(Doctor, { foreignKey: 'doctor_id' });
@@ -96,5 +111,5 @@ Patient.hasMany(QRToken, { foreignKey: 'patient_id' });
 QRToken.belongsTo(Patient, { foreignKey: 'patient_id' });
 
 module.exports = {
-  sequelize, Doctor, Patient, AccessRequest, ClinicalEntry, TimelineEntry, QRToken, ConsentLog
+  sequelize, Doctor, Patient, AccessRequest, ClinicalEntry, TimelineEntry, QRToken, ConsentLog, AccessAuditLog
 };
