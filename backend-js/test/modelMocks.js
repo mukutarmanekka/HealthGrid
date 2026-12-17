@@ -1,8 +1,11 @@
 const Module = require('node:module');
 const auditRows = [];
 const refreshRows = [];
+const qrRows = [];
+const consentRows = [];
 const matches = (row, where) => Object.entries(where || {}).every(([key, value]) => {
   if (value === null) return row[key] == null;
+  if (value && typeof value === 'object' && value[Symbol.for('gt')]) return new Date(row[key]) > new Date(value[Symbol.for('gt')]);
   return row[key] === value;
 });
 const models = {
@@ -11,8 +14,22 @@ const models = {
   AccessRequest: { findByPk: async () => null, findOne: async () => null, findAll: async () => [], create: async data => data },
   ClinicalEntry: { findAll: async () => [], create: async data => data },
   TimelineEntry: { findAll: async () => [], findByPk: async () => null, create: async data => data },
-  QRToken: { create: async data => data, findByPk: async () => null },
-  ConsentLog: {},
+  QRToken: {
+    create: async data => { const row = { id: require('node:crypto').randomUUID(), revoked: false, ...data }; qrRows.push(row); return row; },
+    findByPk: async id => qrRows.find(row => row.id === id) || null,
+    findOne: async ({ where }) => qrRows.find(row => matches(row, where)) || null,
+    update: async (values, { where }) => {
+      const row = qrRows.find(item => matches(item, where));
+      if (!row) return [0];
+      Object.assign(row, values);
+      return [1];
+    },
+    _rows: qrRows
+  },
+  ConsentLog: {
+    create: async data => { consentRows.push(data); return data; },
+    _rows: consentRows
+  },
   AccessAuditLog: {
     findOne: async () => auditRows[auditRows.length - 1] || null,
     findAll: async () => auditRows,
