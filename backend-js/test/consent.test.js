@@ -9,7 +9,9 @@ const { AccessRequest, Patient } = require('../models');
 
 const secret = 'test-only-secret-that-is-at-least-32-bytes-long';
 function token(id, type) {
-  return jwt.sign({ sub: id, type }, secret, { expiresIn: '5m' });
+  const sid = require('node:crypto').randomUUID();
+  require('../models').RefreshSession._rows.push({ id: sid, family_id: sid, user_id: id, user_type: type, expires_at: new Date(Date.now() + 3600000), consumed_at: null, revoked_at: null });
+  return jwt.sign({ sub: id, type, sid }, secret, { expiresIn: '5m' });
 }
 
 test('access approval and revocation are patient-owned and consent-scoped', async (t) => {
