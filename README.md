@@ -18,7 +18,7 @@ HealthGrid is an MVP of an India-centric National Health OS Mobile Application. 
 
 - **Frontend:** Flutter (Dart) using Riverpod (state management), Dio (networking), and GoRouter.
 - **Backend:** Node.js (Express) with Sequelize ORM and SQLite (local development).
-- **Security:** AES-256 encrypted QR tokens, JWT for auth, and Android encryptedSharedPreferences for token persistence.
+- **Security:** Hashed, one-time QR tokens with expiry/revocation, JWT session lifecycle, and Android encryptedSharedPreferences for token persistence.
 
 ---
 
@@ -28,7 +28,7 @@ HealthGrid is an MVP of an India-centric National Health OS Mobile Application. 
 
 Ensure you have the following installed on your system:
 - **[Flutter SDK](https://docs.flutter.dev/get-started/install)** (v3.0.0 or later)
-- **[Node.js](https://nodejs.org/)** (v18.0.0 or later)
+- **[Node.js](https://nodejs.org/)** (v22.9.0 or later)
 - **Git**
 
 ### 1. Backend Setup
@@ -42,7 +42,7 @@ Ensure you have the following installed on your system:
    npm install
    ```
 3. Initialize the environment:
-   The backend automatically connects to a local SQLite database (`healthgrid.sqlite`). To run it:
+   Local development uses SQLite (`backend-js/healthgrid.sqlite`). Production requires PostgreSQL configured through `backend-js/.env` with `DATABASE_URL` and `DATABASE_SSL=true`. Set `JWT_SECRET`, `ENCRYPTION_KEY`, and `ALLOWED_ORIGINS` before starting the backend.
    ```bash
    npm start
    # Or use `node index.js`
@@ -78,10 +78,10 @@ Ensure you have the following installed on your system:
 
 ## Important Architecture Notes
 
-- **API Security (MVP):** The current Node.js backend is designed as an MVP for demonstration purposes. It lacks robust input validation and rate-limiting. For a production deployment, refer to the notes in `backend-js/index.js`.
+- **API Security:** The backend includes authentication session rotation/revocation, patient-scoped authorization, encrypted selected fields, QR redemption controls, upload signature checks, rate limiting, and a tamper-evident audit trail. Production deployment still requires the actions in `backend-js/PRODUCTION_SECURITY_REVIEW.md` and `SECURITY.md`.
 - **OCR Implementation:** The `/api/ocr/upload` endpoint provides a mock structured response to demonstrate the UI flow of AI-assisted data entry. It needs integration with a real OCR service like AWS Textract or Google Cloud Vision.
 - **Proximity Alerts:** The Alerts tab relies on static or randomized data. True real-time alerts require integrating native geolocation or BLE functionalities.
-- **Consent Logs:** While the UI is implemented to view audit logs, the backend requires a robust ledger or schema update for persistent, user-controlled privacy settings.
+- **Consent and audit:** Consent decisions are persisted and access events are recorded in a hash-chained audit ledger. External signed checkpoints must be stored independently to detect rollback of the anchored history.
 
 ## License
 

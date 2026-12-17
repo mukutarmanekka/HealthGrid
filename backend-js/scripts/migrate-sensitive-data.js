@@ -7,8 +7,22 @@ const ENCRYPTED_COLUMNS = [
   { table: 'timeline_entries', fields: ['title', 'description', 'doctor_name', 'facility'] }
 ];
 
-async function migrateSensitiveData(sequelize, { apply = false } = {}) {
+async function migrateSensitiveData(sequelize, { apply = false, backupConfirmed = false } = {}) {
+  if (apply && !backupConfirmed) {
+    throw new Error('Applying encryption requires an explicit backup confirmation');
+  }
+  if (apply) encryptionService.validateKey();
+
   const migrate = async transaction => {
+    if (apply && sequelize.getDialect() === 'postgres') {
+      // Earlier schemas may have used DATE for DOB. AES-GCM envelopes are
+      // strings, so convert the column type within the same transaction first.
+      await sequelize.query(
+        'ALTER TABLE "patients" ALTER COLUMN "dob" TYPE TEXT USING "dob"::TEXT',
+        { transaction }
+      );
+    }
+
     const summary = {};
     for (const { table, fields } of ENCRYPTED_COLUMNS) {
       const columns = ['id', ...fields].map(field => `"${field}"`).join(', ');
@@ -45,10 +59,11 @@ async function migrateSensitiveData(sequelize, { apply = false } = {}) {
 }
 
 if (require.main === module) {
-  require('dotenv').config();
+  require('dotenv').config({ quiet: true });
   const { sequelize } = require('../models');
   const apply = process.argv.includes('--apply');
-  migrateSensitiveData(sequelize, { apply })
+  const backupConfirmed = process.argv.includes('--backup-confirmed');
+  migrateSensitiveData(sequelize, { apply, backupConfirmed })
     .then(summary => {
       console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry-run', summary }, null, 2));
     })

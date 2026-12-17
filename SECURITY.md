@@ -1,41 +1,74 @@
 # HealthGrid security notes
 
-This repository is a software project, not a validated clinical system. Do not use real patient records in tests, demos, screenshots, or issue reports. These changes do not establish HIPAA, ABDM, GDPR, or other clinical/security compliance.
+HealthGrid is an MVP software project, not a validated clinical system. Do not use real patient records in tests, demos, screenshots, or issue reports. These controls do not establish HIPAA, ABDM, GDPR, or other clinical/security compliance.
 
-## Backend configuration
+## Backend runtime
 
-- Set `JWT_SECRET` to a unique random value of at least 32 bytes.
-- Set `ENCRYPTION_KEY` to a separate randomly generated 32-byte key represented as 64 hexadecimal characters.
-- Restrict `ALLOWED_ORIGINS` to exact trusted origins.
-- Use HTTPS at the deployment ingress. CORS and Helmet do not encrypt network traffic.
-- Keep secrets in the deployment secret manager; never commit `.env` files.
+- Node.js 22.9.0 or newer is required by the backend dependency tree.
+- Local development defaults to SQLite at backend-js/healthgrid.sqlite.
+- Production mode requires a PostgreSQL DATABASE_URL and DATABASE_SSL=true. The backend configures PostgreSQL TLS with certificate verification enabled. Do not disable certificate verification to work around certificate errors.
+- The backend does not terminate public TLS itself. Put it behind a trusted HTTPS ingress/reverse proxy, enforce HTTPS there, and restrict direct access to the application port.
+- Set ALLOWED_ORIGINS to exact trusted frontend origins. Never use * for authenticated health data.
+- Keep secrets in a deployment secret manager. Never commit .env files.
 
-## Encryption format and existing data
+## Required secrets
 
-The backend encryption helper now uses AES-256-GCM with a fresh 96-bit nonce and authentication tag for each encrypted value. The stored envelope format is `v1:base64(iv):base64(tag):base64(ciphertext)`.
+Generate independent values; do not reuse keys:
+- JWT_SECRET: at least 32 random bytes.
+- ENCRYPTION_KEY: 32 random bytes encoded as 64 hexadecimal characters.
+- AUDIT_CHECKPOINT_KEY: a separate 32 random bytes encoded as 64 hexadecimal characters.
 
-The previous helper used Base64 encoding only; it was not encryption. Existing Base64-encoded database values are not compatible with the new authenticated format. Before rolling this change out against a database containing values written by the previous helper, perform a controlled migration from a protected backup, decode legacy Base64 values, encrypt them with the new key, verify the result, and retain a rollback plan. Do not assume existing data is protected at rest merely because the helper has changed.
+The encryption key must be backed up securely. Losing it makes encrypted fields unreadable. Do not rotate it without a separate re-encryption procedure. The audit checkpoint key must be separate from the database and stored with access controls independent of the database.
 
-The current models do not consistently apply this helper to every sensitive database column. Database/storage encryption at rest and key rotation remain deployment-level work and require a separate validated migration.
+## Sensitive data at rest
 
-## Consent, access, and QR
+AES-256-GCM model hooks encrypt these fields before database writes and decrypt them on model reads:
+- patients: dob, blood_group
+- clinical_entries: value, reference_range
+- timeline_entries: title, description, doctor_name, facility
 
-- Patients approve and revoke doctor access requests.
-- Doctor access is based on the primary doctor relationship or an `Approved` access request.
-- Revocation changes the grant status to `Revoked`, which no longer satisfies access checks.
-- Existing QR token creation hashes token material before persistence, caps the requested lifetime at 60 minutes, and permits patient-owned revocation. There is no QR redemption endpoint in the current backend; do not treat token generation alone as an implemented sharing flow.
+health_id remains plaintext for exact-match login and lookup. Database encryption does not protect backups, logs, uploaded originals, or data returned to an authorized caller. Configure encrypted storage/backups separately.
 
-## Uploads and transport
+For an existing database, back it up first and preview the migration:
 
-Uploads are limited to a 5 MiB file and the declared MIME allowlist of PDF, JPEG, and PNG. MIME headers are client-supplied metadata, not content inspection; production deployment should add file-signature validation, malware scanning, isolated storage, retention/deletion rules, and cleanup of failed uploads. HTTPS must be enforced by the deployment ingress.
+    cd backend-js
+    npm run data:encrypt
 
-## Tests
+Only after verifying a restorable backup and reviewing the dry-run counts should an operator apply it:
 
-Run from `backend-js`:
+    npm run data:encrypt -- --apply --backup-confirmed
 
-```sh
-npm ci
-npm test
-```
+The apply command now requires the explicit --backup-confirmed flag and a valid encryption key. The migration is transactional and idempotent. Do not run it against a database until its backup has been verified. The local development database was empty during the final security review; no patient data was migrated as part of that review.
 
-Tests use synthetic strings and mocked model methods. They are regression checks, not a penetration test, cryptographic audit, privacy assessment, or clinical validation.
+## Authentication, access, QR, and uploads
+
+- Access and consent decisions are patient-owned and scoped.
+- Access tokens are short-lived and validated against active server-side refresh sessions. Refresh tokens rotate; logout revokes the session family.
+- QR redemption is doctor-authenticated, one-time, expiry-checked, revocable, scope-limited, and audited.
+- OCR uploads are limited to 5 MiB and checked against PDF/JPEG/PNG content signatures. Signature checks are not antivirus scanning, complete file-format validation, or a guarantee against malicious/polyglot files. Production should add malware scanning, isolated storage, retention/deletion rules, and resource limits.
+
+## Tamper-evident audit trail
+
+Audit appends are transactional. SQLite uses an immediate write transaction; PostgreSQL serializes ledger writers with a database table lock. This prevents concurrent application instances using these supported dialects from independently appending to the same previous hash. Other database dialects are deliberately rejected by the audit writer until a locking strategy is implemented.
+
+The hash chain detects modification, middle deletion, and reordering. It cannot by itself detect deletion of a trailing suffix or an administrator rewriting the entire table. Create signed checkpoints and store them outside the application/database in independently controlled immutable storage:
+
+    npm run audit:checkpoint -- --output audit-checkpoint.json
+    npm run audit:verify -- --checkpoint audit-checkpoint.json
+
+The checkpoint file contains only the latest event ID, chain hash, timestamp, and HMAC signature; it contains no clinical content. A checkpoint can detect rollback/deletion before its anchored event. It does not automatically upload itself to immutable storage; that storage and its retention policy must be configured operationally.
+
+## Dependency status
+
+The latest npm audit review reports one remaining high-severity tar advisory in the SQLite/native-build dependency tree. A blanket tar 8 override breaks the current SQLite 6.0.1 source-build extraction helper (tar.extract with sync: true). The advisory is documented in backend-js/DEPENDENCY_SECURITY.md and is not represented as fixed. Do not force an override without a tested compatible SQLite build path.
+
+## Verification
+
+Run from backend-js:
+
+    npm ci
+    npm test
+    npm audit
+    npm run audit:verify
+
+These are regression checks, not a penetration test, cryptographic audit, privacy assessment, or clinical validation.

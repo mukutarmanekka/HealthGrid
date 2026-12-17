@@ -1,5 +1,6 @@
 const crypto = require('crypto');
-const { AccessAuditLog } = require('../models');
+const { Transaction } = require('sequelize');
+const { AccessAuditLog, sequelize } = require('../models');
 
 const GENESIS_HASH = '0'.repeat(64);
 let appendQueue = Promise.resolve();
@@ -24,32 +25,52 @@ function calculateEventHash(event, previousHash) {
 }
 
 async function appendOne(event) {
-  const normalized = {
-    event_type: event.event_type,
-    actor_id: event.actor_id,
-    actor_type: event.actor_type,
-    patient_id: event.patient_id || null,
-    resource_type: event.resource_type || null,
-    resource_id: event.resource_id || null,
-    outcome: event.outcome,
-    occurred_at: new Date().toISOString()
-  };
+  const dialect = sequelize.getDialect();
+  if (!['sqlite', 'postgres'].includes(dialect)) {
+    throw new Error(`Audit-chain locking is not configured for the ${dialect} dialect`);
+  }
 
-  const previous = await AccessAuditLog.findOne({
-    order: [['id', 'DESC']],
-    attributes: ['event_hash']
-  });
-  const previousHash = previous ? previous.event_hash : GENESIS_HASH;
-  const eventHash = calculateEventHash(normalized, previousHash);
+  const transactionOptions = dialect === 'sqlite'
+    ? { type: Transaction.TYPES.IMMEDIATE }
+    : {};
 
-  return AccessAuditLog.create({
-    ...normalized,
-    previous_hash: previousHash,
-    event_hash: eventHash
+  return sequelize.transaction(transactionOptions, async transaction => {
+    // SQLite's IMMEDIATE transaction reserves the write lock before reading.
+    // PostgreSQL's table lock serializes writers across application instances
+    // while allowing ordinary SELECT queries to continue.
+    if (dialect === 'postgres') {
+      await sequelize.query('LOCK TABLE "access_audit_logs" IN EXCLUSIVE MODE', { transaction });
+    }
+
+    const normalized = {
+      event_type: event.event_type,
+      actor_id: event.actor_id,
+      actor_type: event.actor_type,
+      patient_id: event.patient_id || null,
+      resource_type: event.resource_type || null,
+      resource_id: event.resource_id || null,
+      outcome: event.outcome,
+      occurred_at: new Date().toISOString()
+    };
+
+    const previous = await AccessAuditLog.findOne({
+      order: [['id', 'DESC']],
+      attributes: ['event_hash'],
+      transaction
+    });
+    const previousHash = previous ? previous.event_hash : GENESIS_HASH;
+    const eventHash = calculateEventHash(normalized, previousHash);
+
+    return AccessAuditLog.create({
+      ...normalized,
+      previous_hash: previousHash,
+      event_hash: eventHash
+    }, { transaction });
   });
 }
 
-// Serialize appends in this Node process so concurrent requests cannot fork the chain.
+// The queue reduces lock contention in one process. The database transaction
+// is the correctness boundary when more than one process writes to the ledger.
 function appendAccessAuditEvent(event) {
   const operation = appendQueue.then(() => appendOne(event));
   appendQueue = operation.catch(() => {});
