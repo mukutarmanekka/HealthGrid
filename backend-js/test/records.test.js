@@ -8,7 +8,7 @@ const recordsRouter = require('../routers/records');
 const { Patient, AccessRequest, TimelineEntry } = require('../models');
 
 const secret = 'record-test-secret-that-is-at-least-32-bytes';
-const token = (id, type) => jwt.sign({ sub: id, type }, secret, { expiresIn: '5m' });
+const token = (id, type) => { const sid = require('node:crypto').randomUUID(); require('../models').RefreshSession._rows.push({ id: sid, family_id: sid, user_id: id, user_type: type, expires_at: new Date(Date.now() + 3600000), consumed_at: null, revoked_at: null }); return jwt.sign({ sub: id, type, sid }, secret, { expiresIn: '5m' }); };
 
 test('record detail is hidden from unrelated patients and doctors without consent', async (t) => {
   process.env.JWT_SECRET = secret;
