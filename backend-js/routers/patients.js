@@ -6,6 +6,7 @@ const { Patient, Doctor, ClinicalEntry, TimelineEntry, AccessRequest } = require
 const { requireAuth } = require('./authMiddleware');
 const { canAccessPatient } = require('./patientAccess');
 const { Op } = require('sequelize');
+const { appendAccessAuditEvent } = require('../services/accessAuditService');
 
 router.get('/', requireAuth, async (req, res) => {
   if (req.userType !== 'doctor') return res.status(403).json({ detail: 'Only doctors can access this endpoint' });
@@ -43,6 +44,7 @@ router.get('/:id', requireAuth, [
 
     const clinical = await ClinicalEntry.findAll({ where: { patient_id: req.params.id } });
     const timeline = await TimelineEntry.findAll({ where: { patient_id: req.params.id } });
+    await appendAccessAuditEvent({ event_type: 'PATIENT_PROFILE_READ', actor_id: req.userId, actor_type: req.userType, patient_id: req.params.id, resource_type: 'patient_profile', outcome: 'success' });
     return res.json({ patient, labs: clinical, timeline });
   } catch (error) {
     console.error('GET /patients/:id failed');

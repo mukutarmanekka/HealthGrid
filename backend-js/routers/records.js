@@ -5,6 +5,7 @@ const { validate } = require('../middleware/validate');
 const { TimelineEntry, Patient, AccessRequest } = require('../models');
 const { canAccessPatient } = require('./patientAccess');
 const { requireAuth } = require('./authMiddleware');
+const { appendAccessAuditEvent } = require('../services/accessAuditService');
 
 // GET /api/records — a doctor can see only assigned or consented patients.
 router.get('/', requireAuth, async (req, res) => {
@@ -40,6 +41,8 @@ router.get('/', requireAuth, async (req, res) => {
     }
 
     const records = await TimelineEntry.findAll(options);
+    const auditedPatients = req.userType === 'patient' ? [req.userId] : (options.where.patient_id ? [options.where.patient_id] : options.where.patient_id);
+    for (const patientId of auditedPatients) await appendAccessAuditEvent({ event_type: 'RECORD_LIST_READ', actor_id: req.userId, actor_type: req.userType, patient_id: patientId, resource_type: 'timeline', outcome: 'success' });
     return res.json(records.map(record => ({
       id: record.id,
       patient_id: record.patient_id,
@@ -101,9 +104,12 @@ router.get('/:id', requireAuth, [
 ], async (req, res) => {
   try {
     const record = await TimelineEntry.findByPk(req.params.id);
-    if (!record || !await canAccessPatient(req, record.patient_id)) {
+    if (!record) return res.status(404).json({ detail: 'Record not found' });
+    if (!await canAccessPatient(req, record.patient_id)) {
+      await appendAccessAuditEvent({ event_type: 'RECORD_READ', actor_id: req.userId, actor_type: req.userType, patient_id: record.patient_id, resource_type: 'timeline', resource_id: record.id, outcome: 'denied' });
       return res.status(404).json({ detail: 'Record not found' });
     }
+    await appendAccessAuditEvent({ event_type: 'RECORD_READ', actor_id: req.userId, actor_type: req.userType, patient_id: record.patient_id, resource_type: 'timeline', resource_id: record.id, outcome: 'success' });
     return res.json({
       id: record.id,
       patient_id: record.patient_id,

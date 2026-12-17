@@ -4,6 +4,7 @@ const { body, param } = require('express-validator');
 const { validate } = require('../middleware/validate');
 const { AccessRequest, Patient } = require('../models');
 const { requireAuth } = require('./authMiddleware');
+const { appendAccessAuditEvent } = require('../services/accessAuditService');
 
 // Doctors may request access; only the patient can approve or revoke it.
 router.post('/request', requireAuth, [
@@ -25,6 +26,7 @@ router.post('/request', requireAuth, [
     patient_id,
     status: 'Requested'
   });
+  await appendAccessAuditEvent({ event_type: 'CONSENT_REQUESTED', actor_id: req.userId, actor_type: req.userType, patient_id, resource_type: 'access_request', resource_id: accessRequest.id, outcome: 'success' });
   return res.json(accessRequest);
 });
 
@@ -50,6 +52,7 @@ router.post('/approve/:id', requireAuth, [
   accessRequest.status = 'Approved';
   accessRequest.responded_at = new Date();
   await accessRequest.save();
+  await appendAccessAuditEvent({ event_type: 'CONSENT_APPROVED', actor_id: req.userId, actor_type: req.userType, patient_id: req.userId, resource_type: 'access_request', resource_id: accessRequest.id, outcome: 'success' });
   return res.json(accessRequest);
 });
 
@@ -66,6 +69,7 @@ router.post('/revoke/:id', requireAuth, [
   grant.status = 'Revoked';
   grant.responded_at = new Date();
   await grant.save();
+  await appendAccessAuditEvent({ event_type: 'CONSENT_REVOKED', actor_id: req.userId, actor_type: req.userType, patient_id: req.userId, resource_type: 'access_request', resource_id: grant.id, outcome: 'success' });
   return res.json({ status: 'revoked', access_request_id: grant.id });
 });
 
