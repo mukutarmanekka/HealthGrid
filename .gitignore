@@ -12,16 +12,14 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IntelliJ and IDE files
 *.iml
 *.ipr
 *.iws
 .idea/
-
-# VS Code
 .vscode/
 
-# Flutter/Dart/Pub related
+# Flutter / Dart generated files
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
@@ -31,31 +29,24 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
-.metadata
-pubspec.lock
+/.metadata
 
-# Symbolication related
+# Symbolication and obfuscation outputs
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
 
-# Android Studio build artifacts
+# Android generated outputs
 /android/app/debug
 /android/app/profile
 /android/app/release
 /android/build/
 
-# Dotenv (secrets)
+# Local secrets and environment files
 .env
-
-# Backend
-backend-js/node_modules/
 backend-js/.env
+
+# Backend generated files
+backend-js/node_modules/
 backend-js/*.sqlite
 backend-js/uploads/
 backend-js/test-api.js
-
-# Lock files (reproducible from package.json / pubspec.yaml)
-package-lock.json
-backend-js/package-lock.json

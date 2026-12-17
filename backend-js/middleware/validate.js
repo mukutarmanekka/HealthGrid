@@ -1,18 +1,17 @@
 const { validationResult } = require('express-validator');
 
 /**
- * Middleware that checks express-validator results and returns 422 on failure.
- * Use after express-validator check chains in route definitions.
+ * Return validation errors without echoing submitted values, which may contain
+ * identifiers or sensitive health information.
  */
 const validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(422).json({
       detail: 'Validation failed',
-      errors: errors.array().map(e => ({
-        field: e.path,
-        message: e.msg,
-        value: e.value
+      errors: errors.array().map(error => ({
+        field: error.path,
+        message: error.msg
       }))
     });
   }
