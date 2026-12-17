@@ -5,6 +5,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const models = require('./models');
+const encryptionService = require('./services/encryptionService');
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -48,6 +49,7 @@ app.get('/api/health', (req, res) => {
 });
 
 async function startServer() {
+  encryptionService.validateKey();
   await models.sequelize.sync({ alter: false, logging: false });
   const port = process.env.PORT || 8000;
   const server = app.listen(port, () => {
