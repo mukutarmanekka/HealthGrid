@@ -5,13 +5,18 @@ const fs = require('fs/promises');
 const { TimelineEntry, ClinicalEntry } = require('../models');
 const { requireAuth } = require('./authMiddleware');
 const ocrService = require('../services/ocrService');
+const { matchesFileSignature } = require('../services/fileSignatureService');
 
+const allowedMimeTypes = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const upload = multer({
   dest: 'uploads/',
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, callback) => {
-    const allowed = new Set(['application/pdf', 'image/jpeg', 'image/png']);
-    if (!allowed.has(file.mimetype)) return callback(new Error('Unsupported file type'));
+    if (!allowedMimeTypes.has(file.mimetype)) {
+      const error = new Error('Unsupported file type');
+      error.code = 'UNSUPPORTED_MEDIA_TYPE';
+      return callback(error);
+    }
     callback(null, true);
   }
 });
@@ -20,7 +25,9 @@ router.post('/upload', requireAuth, (req, res, next) => {
   if (req.userType !== 'patient') return res.status(403).json({ detail: 'Only patients can upload their own records' });
   upload.single('file')(req, res, error => {
     if (error) {
-      const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      const status = error.code === 'LIMIT_FILE_SIZE' ? 413
+        : error.code === 'UNSUPPORTED_MEDIA_TYPE' ? 415
+          : 400;
       return res.status(status).json({ detail: 'Upload rejected' });
     }
     next();
@@ -29,6 +36,11 @@ router.post('/upload', requireAuth, (req, res, next) => {
   if (!req.file) return res.status(400).json({ detail: 'No file provided' });
 
   try {
+    const fileBuffer = await fs.readFile(req.file.path);
+    if (!matchesFileSignature(fileBuffer, req.file.mimetype)) {
+      return res.status(415).json({ detail: 'File content does not match an allowed document type' });
+    }
+
     const ocrResult = await ocrService.processDocument(req.file.path);
     const data = ocrResult.extracted_data;
 
