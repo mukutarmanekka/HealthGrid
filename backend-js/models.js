@@ -1,5 +1,6 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('./db');
+const { applyEncryptionHooks } = require('./services/encryptedModelHooks');
 
 const Doctor = sequelize.define('Doctor', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -15,7 +16,7 @@ const Patient = sequelize.define('Patient', {
   patient_code: { type: DataTypes.STRING(5), unique: true, allowNull: true },
   name: { type: DataTypes.TEXT, allowNull: false },
   password_hash: { type: DataTypes.TEXT, allowNull: true },
-  dob: { type: DataTypes.DATEONLY, allowNull: false },
+  dob: { type: DataTypes.TEXT, allowNull: false },
   gender: { type: DataTypes.TEXT, allowNull: false },
   blood_group: { type: DataTypes.TEXT, allowNull: false },
   doctor_id: { type: DataTypes.UUID, references: { model: Doctor, key: 'id' } },
@@ -90,6 +91,10 @@ const AccessAuditLog = sequelize.define('AccessAuditLog', {
   event_hash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
   created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW }
 }, { timestamps: false, tableName: 'access_audit_logs', indexes: [{ fields: ['patient_id', 'created_at'] }] });
+
+applyEncryptionHooks(Patient, ['dob', 'blood_group']);
+applyEncryptionHooks(ClinicalEntry, ['value', 'reference_range']);
+applyEncryptionHooks(TimelineEntry, ['title', 'description', 'doctor_name', 'facility']);
 
 const RefreshSession = sequelize.define('RefreshSession', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },

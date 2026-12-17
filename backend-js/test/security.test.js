@@ -15,6 +15,8 @@ test('AES-256-GCM encrypts, decrypts, and uses a fresh nonce', () => {
   const second = encryptionService.encrypt(plaintext);
   assert.notEqual(first, second);
   assert.match(first, /^v1:/);
+  assert.equal(encryptionService.isEncrypted(first), true);
+  assert.equal(encryptionService.isEncrypted('v1:ordinary-user-text'), false);
   assert.notEqual(first, plaintext);
   assert.equal(encryptionService.decrypt(first), plaintext);
   assert.equal(encryptionService.encrypt(null), null);
